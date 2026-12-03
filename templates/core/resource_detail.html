@@ -1,1 +1,57 @@
-{% extends 'core/base.html' %}{% load polar_permissions %}{% block content %}<div class="page-heading"><div><div class="eyebrow">OPERATIONS / {{ resource|upper }}</div><h1>{{ object }}</h1><p>Record details and audit-managed operational data.</p></div><div class="detail-actions">{% if can_edit_record %}<a class="button" href="{% url 'resource_edit' resource object.pk %}">EDIT</a>{% endif %}{% if can_delete_record %}<a class="button danger-button" href="{% url 'resource_delete' resource object.pk %}">DELETE</a>{% endif %}</div></div><section class="panel detail-grid">{% for label,value in fields %}<div><span class="eyebrow">{{ label }}</span><p>{{ value|default:'—' }}</p></div>{% endfor %}</section>{% if resource == 'transport' and object.approval_status == 'pending' and can_approve_transport %}<section class="panel"><h2>Leader approval required</h2><form method="post" action="{% url 'transport_approval' object.pk 'approve' %}">{% csrf_token %}<label>Decision note<textarea name="note" required></textarea></label><button class="primary-btn">APPROVE PLAN</button></form><form method="post" action="{% url 'transport_approval' object.pk 'reject' %}">{% csrf_token %}<label>Rejection reason<textarea name="note" required></textarea></label><button class="button danger-button">REJECT PLAN</button></form></section>{% endif %}<a class="text-link" href="{% url 'resource_list' resource %}">← BACK TO {{ resource|upper }}</a>{% endblock %}
+{% extends 'core/base.html' %}
+{% load polar_permissions %}
+
+{% block content %}
+<div class="page-heading">
+    <div>
+        <div class="eyebrow">OPERATIONS / {{ resource|upper }}</div>
+        <h1>{{ object }}</h1>
+        <p>Record details and audit-managed operational data.</p>
+    </div>
+    <div class="detail-actions">
+        {% if can_edit_record %}<a class="button" href="{% url 'resource_edit' resource object.pk %}">EDIT</a>{% endif %}
+        {% if can_delete_record %}<a class="button danger-button" href="{% url 'resource_delete' resource object.pk %}">DELETE</a>{% endif %}
+    </div>
+</div>
+
+<section class="panel detail-grid">
+    {% for label,value in fields %}
+    <div><span class="eyebrow">{{ label }}</span><p>{{ value|default:'—' }}</p></div>
+    {% endfor %}
+</section>
+
+{% if resource == 'emergency-plans' %}
+<section class="panel" id="sos-history">
+    <div class="panel-head">
+        <div><div class="eyebrow">FIELD RESPONSE LOG</div><h2>SOS history · {{ object.expedition.name }}</h2></div>
+        <span class="live-tag">{{ sos_events|length }} EVENT{{ sos_events|length|pluralize }}</span>
+    </div>
+    {% for sos in sos_events %}
+    <article class="alert-row">
+        <span class="alert-marker sos"></span>
+        <div>
+            <strong>SOS · {{ sos.get_status_display }}</strong>
+            <small>{{ sos.created_at|date:'Y-m-d H:i' }} · {{ sos.latitude }}, {{ sos.longitude }} · {{ sos.details }}</small>
+            {% for change in sos.status_history.all %}
+            <small class="sos-history">{{ change.created_at|date:'Y-m-d H:i' }} · {{ change.changed_by|default:'System' }} · {{ change.get_to_status_display }}{% if change.note %} · {{ change.note }}{% endif %}</small>
+            {% empty %}
+            <small class="sos-history">No response notes recorded.</small>
+            {% endfor %}
+        </div>
+    </article>
+    {% empty %}
+    <div class="empty-state"><strong>No SOS events for this expedition</strong><p>Field response notes will appear here when an SOS status changes.</p></div>
+    {% endfor %}
+</section>
+{% endif %}
+
+{% if resource == 'transport' and object.approval_status == 'pending' and can_approve_transport %}
+<section class="panel">
+    <h2>Leader approval required</h2>
+    <form method="post" action="{% url 'transport_approval' object.pk 'approve' %}">{% csrf_token %}<label>Decision note<textarea name="note" required></textarea></label><button class="primary-btn">APPROVE PLAN</button></form>
+    <form method="post" action="{% url 'transport_approval' object.pk 'reject' %}">{% csrf_token %}<label>Rejection reason<textarea name="note" required></textarea></label><button class="button danger-button">REJECT PLAN</button></form>
+</section>
+{% endif %}
+
+<a class="text-link" href="{% url 'resource_list' resource %}">← BACK TO {{ resource|upper }}</a>
+{% endblock %}

@@ -220,6 +220,8 @@ class ResourceDetailView(ManagerView,DetailView):
         c['can_edit_record']=can(self.request.user,self.EDIT_ACTIONS.get(self.resource,'record.delete'),self.object)
         c['can_delete_record']=can(self.request.user,'record.delete',self.object)
         c['can_approve_transport']=self.resource=='transport' and can(self.request.user,'transport.approve',self.object)
+        if self.resource=='emergency-plans':
+            c['sos_events']=self.object.expedition.sos_events.prefetch_related('status_history__changed_by').all()
         return c
 class ResourceCreateView(ManagerView,CreateView):
     template_name='core/resource_form.html'
