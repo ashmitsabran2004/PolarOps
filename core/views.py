@@ -75,7 +75,7 @@ class DashboardView(RoleMixin,TemplateView):
         supplies=StockItem.objects.filter(expedition_id__in=exp_ids).select_related('expedition').order_by('category','name')
         supply_items=list(supplies)
         alert_qs=visible_alerts(user).filter(acknowledged=False).select_related('expedition').order_by('-created_at')
-        sos_qs=SOSEvent.objects.filter(expedition_id__in=exp_ids,status__in=['open','acknowledged']).select_related('expedition','reported_by').prefetch_related('status_history__changed_by')
+        sos_qs=SOSEvent.objects.filter(expedition_id__in=exp_ids).select_related('expedition','reported_by').prefetch_related('status_history__changed_by')
         if role == FIELD_MEMBER:
             sos_qs=sos_qs.filter(expedition__team__user=user)
         transports=list(TransportPlan.objects.filter(expedition_id__in=exp_ids,status__in=['scheduled','in_transit'],ends_at__gte=timezone.now()).select_related('expedition').order_by('starts_at')[:8])
@@ -100,7 +100,7 @@ class DashboardView(RoleMixin,TemplateView):
         badge={'score':risk['score'],'verdict':risk['verdict']}
         preview=self.request.GET.get('theme') if role == ADMINISTRATOR else None
         map_region=preview if preview in ('antarctica','arctic','himalaya','subantarctic','greenland') else (selected.region if selected else (expeditions[0].region if expeditions else 'antarctica'))
-        c.update({'open_sos':sos_qs.distinct(),'expeditions':expeditions,'active_count':active_count,'planned_count':planned_count,'asset_count':len(assets),'open_alert_count':open_alert_count,'readiness_score':readiness_score,'low_stock':supply_items,'supply_items':supply_items,'stock_rows':stock_rows,'stock_chart':chart,'at_risk':sorted(assets,key=lambda a:a.maintenance_risk,reverse=True)[:5],'transports':transports,'alerts':alert_qs[:8],'risk':risk,'risk_badge':badge,'scope_label':selected.name if selected else 'All expeditions','selected_expedition_id':selected.pk if selected else '', 'map_markers':markers,'map_depots':map_depots,'map_routes':[{'expedition':p.expedition_id,'name':p.expedition.name,'status':p.status,'route':p.route,'url':f'/expeditions/{p.expedition_id}/'} for p in TransportPlan.objects.filter(expedition_id__in=exp_ids,kind='traverse',status__in=['scheduled','in_transit']).select_related('expedition')],'map_default_layer':'satellite' if map_region in ('antarctica','arctic') else 'terrain','weather':weather_info['weather'],'weather_source':weather_info['weather_source'],'weather_notice':weather_info['weather_notice'],'weather_at':weather_info['weather_at'],'role_name':role})
+        c.update({'open_sos':sos_qs.filter(status__in=['open','acknowledged']).distinct(),'sos_events':sos_qs.distinct()[:12],'expeditions':expeditions,'active_count':active_count,'planned_count':planned_count,'asset_count':len(assets),'open_alert_count':open_alert_count,'readiness_score':readiness_score,'low_stock':supply_items,'supply_items':supply_items,'stock_rows':stock_rows,'stock_chart':chart,'at_risk':sorted(assets,key=lambda a:a.maintenance_risk,reverse=True)[:5],'transports':transports,'alerts':alert_qs[:8],'risk':risk,'risk_badge':badge,'scope_label':selected.name if selected else 'All expeditions','selected_expedition_id':selected.pk if selected else '', 'map_markers':markers,'map_depots':map_depots,'map_routes':[{'expedition':p.expedition_id,'name':p.expedition.name,'status':p.status,'route':p.route,'url':f'/expeditions/{p.expedition_id}/'} for p in TransportPlan.objects.filter(expedition_id__in=exp_ids,kind='traverse',status__in=['scheduled','in_transit']).select_related('expedition')],'map_default_layer':'satellite' if map_region in ('antarctica','arctic') else 'terrain','weather':weather_info['weather'],'weather_source':weather_info['weather_source'],'weather_notice':weather_info['weather_notice'],'weather_at':weather_info['weather_at'],'role_name':role})
         if role == FIELD_MEMBER:
             from assets.models import AssetCheckout
             profile=getattr(user,'field_profile',None)
@@ -145,6 +145,19 @@ class AlertsView(RoleMixin,ListView):
         qs=scoped_queryset(self.request.user,Alert.objects.filter(acknowledged=False).select_related('expedition'))
         expedition=selected_expedition(self.request)
         return qs.filter(expedition=expedition) if expedition else qs
+
+    def get_context_data(self, **kwargs):
+        from emergency.models import SOSEvent
+        from core.scope import available_expeditions, selected_expedition
+        context=super().get_context_data(**kwargs)
+        sos_qs=scoped_queryset(self.request.user, SOSEvent.objects.select_related('expedition','reported_by').prefetch_related('status_history__changed_by'))
+        expedition=selected_expedition(self.request)
+        if expedition:
+            sos_qs=sos_qs.filter(expedition=expedition)
+        elif user_role(self.request.user) == FIELD_MEMBER:
+            sos_qs=sos_qs.filter(expedition__in=available_expeditions(self.request.user))
+        context['sos_events']=sos_qs[:50]
+        return context
 
 class ExpeditionDetailView(RoleMixin,DetailView):
     permission_action='expedition.view'
